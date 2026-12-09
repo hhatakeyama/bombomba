@@ -1,0 +1,21 @@
+# Contexto do projeto
+
+- **O que é**: BomBomBa — arena de bombas em pixel art para até 4 jogadores (Solo com CPUs, Local no mesmo aparelho, Online por sala de 5 letras). 18 arenas, 10 personagens, 18 itens, loja com moedas (ganhas jogando) e tokens (dinheiro real, ainda em modo de teste). Nome anterior: "Estopim".
+- **Público**: jogadores casuais de navegador, celular e PC; alvo de publicação em portais (Poki, CrazyGames).
+- **Stack**: JavaScript puro em `<canvas>` (240×208, grade 15×13, tiles de 16 px), sem framework. Vite 6 (dev e build). Vercel (site + funções em `api/`, cron diário). Online: Firebase Realtime Database ou Supabase Realtime (no site) e salas do próprio Claude (no artifact). Node ≥ 18.18.
+- **Estrutura de pastas**:
+  - `index.html` — telas (HTML) e scripts do site.
+  - `src/game/NN-nome.js` — o jogo em 24 partes que compartilham **um só escopo** (sem `import`/`export`); o plugin do `vite.config.js` junta em ordem de nome. Parte nova: número depois de tudo que ela usa ao carregar.
+  - `src/styles/game.css` — toda a interface; `src/assets/` — logo e fundo.
+  - `public/` — música e carregadores de rede (`net-loader.js`, `net-firebase.js`, `net-supabase.js`).
+  - `api/config.js` (entrega chaves públicas validadas), `api/keepalive.js` (evita pausa do Supabase grátis).
+  - `scripts/` — junção do código, build do artifact, testes. `docs/JOGO.md` (regras e detalhes, fonte da verdade) e `docs/NOTAS.md` (resumo e pendências).
+- **Como rodar**: `npm install` → `npm run dev` (http://localhost:5173). Online local só com `npx vercel dev` e variáveis de ambiente. `npm run build` gera `dist/` (site e base para portais); `npm run build:artifact` gera `dist-artifact/index.html` (arquivo único para o artifact do Claude).
+- **Como testar**: `npm test` (sintaxe do jogo juntado + validação do `api/config.js`) e jogar no `npm run dev`. As simulações em node e testes de navegador usados até 31/10 se perderam na migração (ver "Testes" em `docs/JOGO.md`).
+- **Depois de cada mudança** (regra do projeto): `npm test`, jogar, publicar site e artifact, atualizar `docs/JOGO.md` e `docs/NOTAS.md`.
+- **Ambientes** (dev, produção, URLs):
+  - local: `localhost:5173` (sem online) ou `vercel dev`.
+  - site: https://bombomba.vercel.app — push na `main` publica em produção (Vercel ligada ao GitHub).
+  - artifact do Claude: https://claude.ai/artifact/VB3q3bU7XZGNC3gMrY5fdk — versão `1793438646-837a` (31/10).
+  - repositório: https://github.com/hhatakeyama/bombomba (público).
+- **Regras fixas**: pixel art, nomes próprios, nenhuma referência a jogos existentes; responsivo para celular; código sem trechos sem uso; nunca `service_role` do Supabase nem credenciais admin do Firebase no site; dado de outro jogador é validado e mostrado só como texto.

@@ -1,110 +1,114 @@
-# BomBomBa no seu site (Vercel + Firebase ou Supabase)
+# BomBomBa
 
-O site fica na **Vercel**. As salas online passam por um serviço de tempo real, porque a Vercel não mantém as conexões abertas que uma sala de jogo precisa. Qualquer pessoa com o link do site e o código da sala consegue jogar online, sem criar conta.
+Arena de bombas em pixel art para até 4 jogadores (solo, local e online). O jogo é JavaScript puro desenhado em `<canvas>`, sem framework. O **Vite** cuida do servidor de desenvolvimento e do build. A **Vercel** hospeda o site e as funções em `api/`.
 
-O jogo funciona com dois serviços. A variável `NET_PROVIDER` na Vercel escolhe qual usar:
+As regras do jogo e os detalhes de cada sistema estão em [`docs/JOGO.md`](docs/JOGO.md). O estado atual e as pendências estão em [`docs/NOTAS.md`](docs/NOTAS.md).
 
-| `NET_PROVIDER` | Serviço | Arquivo do adaptador |
-|---|---|---|
-| `firebase` (padrão) | Firebase Realtime Database | `net-firebase.js` |
-| `supabase` | Supabase Realtime | `net-supabase.js` |
+## Começar
+```bash
+npm install
+npm run dev        # http://localhost:5173 (recarrega sozinho ao salvar)
+```
 
-`NET_PROVIDER` é só o padrão do site. Se você configurar **os dois** serviços (as variáveis das duas opções abaixo), cada jogador escolhe em **Opções → Servidor online**: Automático (padrão, mede os dois e usa o que responder mais rápido), Firebase ou Supabase. A tela mostra o tempo de resposta de cada um. Para entrar numa sala, o jogo procura o código nos dois servidores ao mesmo tempo, então cada pessoa pode estar usando um diferente. Com só um serviço configurado, a escolha não aparece. Os dois adaptadores ficam sempre na pasta.
-
-## O que tem na pasta
-
-| Arquivo | Para que serve |
+| Comando | O que faz |
 |---|---|
-| `index.html` | O jogo completo |
-| `intro.mp3` | Música da tela inicial (o jogo baixa quando o som é liberado) |
-| `net-loader.js` | Lista os serviços configurados, mede o tempo de resposta de cada um e carrega, quando preciso, a biblioteca (versão fixa) e o adaptador do serviço escolhido |
-| `net-firebase.js` | Liga as salas do jogo ao Firebase Realtime Database |
-| `net-supabase.js` | Liga as salas do jogo ao Supabase Realtime |
-| `database.rules.json` | Regras de segurança do banco do Firebase (cole no console) |
-| `api/config.js` | Função da Vercel que entrega ao navegador o serviço escolhido e as chaves públicas dele, lidos das variáveis de ambiente |
-| `vercel.json` | Cabeçalhos de segurança (CSP e outros) |
+| `npm run dev` | Servidor de desenvolvimento do Vite |
+| `npm run build` | Gera o site em `dist/`: é o que a Vercel publica e o que vai num zip para portais como Poki e CrazyGames |
+| `npm run preview` | Serve o `dist/` localmente para conferir o build |
+| `npm run build:artifact` | Gera `dist-artifact/index.html`: um arquivo único com tudo embutido (logo, fundo, música). É a versão publicada como artifact no Claude |
+| `npm test` | Confere a sintaxe do jogo e a validação do `api/config.js` |
 
-## Opção 1: Firebase (padrão)
+**Online no desenvolvimento:** o `npm run dev` não roda as funções de `api/`, então o online fica indisponível. Para testar salas no computador, use `npx vercel dev` com as variáveis de ambiente configuradas (ver abaixo).
 
-### 1. Criar o projeto (uns 10 minutos)
-1. Em console.firebase.google.com, clique em **Adicionar projeto**. O Google Analytics não é necessário.
-2. **Build → Authentication → Começar**. Na aba **Método de login**, ative **Anônimo**.
-3. **Build → Realtime Database → Criar banco de dados**. Escolha a região e comece no **modo bloqueado**.
-4. Na aba **Regras** do Realtime Database, apague o conteúdo, cole o de `database.rules.json` e clique em **Publicar**.
-5. Em **Configurações do projeto → Geral → Seus apps**, clique no ícone **</>** para registrar um app da Web. Você não precisa ativar o Hosting. Copie do objeto `firebaseConfig` os campos `apiKey`, `authDomain`, `databaseURL`, `projectId` e `appId`.
-6. Em **Authentication → Configurações → Domínios autorizados**, adicione o domínio do site (por exemplo, `bombomba.vercel.app`).
+## Estrutura
+```
+index.html              telas do jogo (HTML) e scripts do site
+src/
+  main.js               entrada: carrega o CSS e o jogo
+  styles/game.css       visual de toda a interface
+  assets/               logo.webp e bg.webp
+  game/                 o jogo, em partes lidas em ordem de nome (ver abaixo)
+public/                 copiado como está para o site
+  intro.mp3             música da tela inicial
+  net-loader.js         escolhe e carrega o servidor de salas (Firebase ou Supabase)
+  net-firebase.js       salas pelo Firebase Realtime Database
+  net-supabase.js       salas pelo Supabase Realtime
+api/
+  config.js             entrega ao navegador as chaves públicas do servidor de salas
+  keepalive.js          chamada diária para o Supabase gratuito não pausar
+scripts/
+  game-source.mjs       junta src/game/*.js num só código
+  build-artifact.mjs    gera o arquivo único do artifact do Claude
+  check.mjs             testes do npm test
+database.rules.json     regras do Firebase (cole no console do Firebase)
+vercel.json             build, cabeçalhos de segurança (CSP) e o agendamento diário
+docs/                   documentação do jogo
+```
 
-> **Região:** o Realtime Database não tem servidor no Brasil. As opções são EUA (us-central1), Bélgica (europe-west1) e Singapura (asia-southeast1). Para jogadores no Brasil, escolha **us-central1**. Cada mensagem entre dois jogadores no Brasil faz ida e volta aos EUA. O Supabase tem região em São Paulo e costuma ter menos atraso para o Brasil (ver Opção 2).
+### Como o código do jogo é organizado
+O jogo é **um só escopo**: as partes de `src/game/` compartilham constantes, funções e o estado da partida (`G`, `save`, `NET`...). Por isso elas não usam `import`/`export`. O plugin em `vite.config.js` (e o `build:artifact`) junta os arquivos **em ordem de nome** num único módulo.
 
-### 2. Variáveis na Vercel
-Em **Settings → Environment Variables**, crie:
+| Parte | Conteúdo |
+|---|---|
+| `01-dados` | Constantes, personagens, visuais, rastros, itens, mapas, preços |
+| `02-save` | Salvamento no `localStorage`, sempre validado |
+| `03-sprites` … `05-objetos` | Arte em pixel gerada por código: personagens, tiles das arenas, bombas e itens |
+| `06-layout` | Montagem de cada arena (grade, blocos, pisos) |
+| `07-audio` | Música (composta por código) e efeitos |
+| `08-partida` … `16-render` | Simulação da partida: arenas vivas, bombas, itens, fantasmas, perigos, IA, atualização e desenho |
+| `20-entrada` | Teclado, controle, toque e bloqueio de zoom no celular |
+| `21-online` | Salas online (anfitrião roda a partida e transmite o estado) |
+| `22-hud` … `26-fim-de-partida` | HUD, telas e menus, chat, loja, pausa e resultado |
+| `27-loop` | Laço principal e início do jogo |
+
+Para criar uma parte nova, dê a ela um número que a coloque depois de tudo o que ela usa ao carregar. Funções podem ser usadas antes de declaradas; constantes, não.
+
+Como tudo vira um módulo só, um erro no console aponta para o código juntado. O comentário `/* ===== src/game/NN-nome.js ===== */` acima de cada parte diz de qual arquivo o trecho veio.
+
+## Publicar
+### Site (Vercel)
+1. Envie o projeto para um repositório no GitHub e importe na Vercel. O `vercel.json` já define `npm run build` e a pasta `dist`. No projeto que já existe na Vercel, confira em **Settings → Build & Development** se o preset antigo (**Other**, sem build) não está sobrescrevendo esses valores.
+2. Variáveis de ambiente (**Settings → Environment Variables**):
 
 | Nome | Valor |
 |---|---|
-| `NET_PROVIDER` | `firebase` |
-| `FIREBASE_API_KEY` | `apiKey` |
-| `FIREBASE_AUTH_DOMAIN` | `authDomain` (ex.: `seu-projeto.firebaseapp.com`) |
-| `FIREBASE_DATABASE_URL` | `databaseURL` (ex.: `https://seu-projeto-default-rtdb.firebaseio.com`) |
-| `FIREBASE_PROJECT_ID` | `projectId` |
-| `FIREBASE_APP_ID` | `appId` |
+| `NET_PROVIDER` | `firebase` (padrão) ou `supabase` |
+| `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` | campos do `firebaseConfig` do app Web |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Project URL e a chave **anon public** (ou `sb_publishable_...`) |
+| `CRON_SECRET` | um texto aleatório longo; a Vercel o envia sozinha na chamada diária do `api/keepalive` |
 
-Depois faça um novo deploy (**Deployments → ⋯ → Redeploy**).
+Com os dois servidores configurados, cada jogador escolhe em **Opções → Servidor online** (Automático usa o mais rápido).
 
-### Como as salas funcionam no Firebase
-- Cada jogador entra com **login anônimo**. Nada fica salvo no aparelho, então cada abertura do jogo é um participante novo.
-- O estado de cada um fica em `rooms/<sala>/peers/<id>`. As regras deixam cada pessoa escrever **só no próprio nó**, com até 8 KiB, e só em salas com nome `bombomba-` + 5 letras ou números. Ler exige estar logado. Todo o resto do banco fica fechado.
-- Quem fecha o jogo ou perde a conexão tem o nó apagado pelo servidor. Salas vazias somem sozinhas.
+> Nunca use a chave **service_role**/**secret** do Supabase nem credenciais de administrador do Firebase. Elas dão acesso total ao projeto.
 
-### Limites e custos (plano Spark, gratuito)
-- O plano gratuito permite 100 conexões simultâneas (cerca de 25 partidas de 4 pessoas ao mesmo tempo), 1 GB armazenado e 10 GB de download por mês.
-- Uma partida de 4 pessoas baixa cerca de 5 MB por minuto, porque o anfitrião envia o estado ~15 vezes por segundo para 3 pessoas. Isso dá perto de 2.000 minutos de partida por mês no gratuito.
-- Acompanhe em **Realtime Database → Uso** e confira os limites atuais do plano.
+**Firebase:**
+- Ative o login **Anônimo**.
+- Crie o Realtime Database (para jogadores no Brasil, região `us-central1`).
+- Cole o conteúdo de `database.rules.json` em **Regras**.
+- Adicione o domínio do site em **Authentication → Domínios autorizados**.
 
-## Opção 2: Supabase
-
-1. Em supabase.com, crie um projeto na região **South America (São Paulo)**.
-2. Em **Project Settings → API**, copie o **Project URL** e a chave **anon public** (ou a `sb_publishable_...` em projetos novos).
-3. Em **Project Settings → Realtime**, deixe **desligada** a opção de aceitar só canais privados. Não precisa criar tabelas: as salas usam só Broadcast e Presence.
-4. Na Vercel, crie as variáveis `NET_PROVIDER` = `supabase`, `SUPABASE_URL` e `SUPABASE_ANON_KEY`, e faça um novo deploy.
-
-> Nunca use a chave **service_role** (ou **secret**) no site. Ela dá acesso total ao projeto.
-
-O plano gratuito tem uma cota mensal de mensagens do Realtime. Uma partida de 4 pessoas usa alguns milhares de mensagens por minuto.
-
-## Subir na Vercel
-
-**Pelo GitHub (recomendado):** crie um repositório com o conteúdo desta pasta. Na Vercel, vá em **Add New → Project** e importe o repositório. Use o preset **Other**, com o comando de build vazio.
-
-**Pelo terminal:**
-```bash
-npm i -g vercel
-cd bombomba-vercel
-vercel          # primeira vez: cria o projeto
-vercel --prod   # publica
+**Supabase:**
+- Região São Paulo.
+- Em **Realtime**, deixe desligado "só canais privados".
+- Crie a função que o `keepalive` chama (SQL Editor):
+```sql
+create or replace function public.keepalive() returns integer language sql stable as $$ select 1 $$;
+grant execute on function public.keepalive() to anon;
 ```
 
-## Testar
-1. Abra o site e vá em **JOGAR → ONLINE**. A nota do botão deve dizer "Crie uma sala, passe o código…".
-2. Crie uma sala. Em outro aparelho, abra o site, digite o código e entre.
+Para conferir se as variáveis estão certas, abra `https://seu-site/api/config`. Campo vazio quer dizer valor fora do formato esperado.
 
-Se aparecer **"Servidor de salas indisponível"**:
-- Confira as variáveis e faça o redeploy.
-- Abra `https://seu-site.vercel.app/api/config`. Os campos do serviço escolhido devem vir preenchidos. Campo vazio indica valor fora do formato esperado.
-- Firebase: confira se o login **Anônimo** está ativo, se as regras foram publicadas e se o domínio do site está em **Domínios autorizados**.
+### Artifact do Claude
+Rode `npm run build:artifact` e publique o `dist-artifact/index.html` no artifact BomBomBa. Lá, o online usa as salas do próprio Claude.
 
 ## Segurança
-- As chaves enviadas ao navegador são públicas por natureza: a `apiKey` do Firebase e a anon do Supabase só identificam o projeto. Quem protege os dados são as regras do banco (Firebase) e as configurações do Realtime (Supabase).
-- O `api/config.js` só aceita valores no formato esperado: URL `*.firebaseio.com` ou `*.firebasedatabase.app`, ou `*.supabase.co`, e chaves com caracteres válidos.
-- O `vercel.json` aplica uma Content-Security-Policy:
-  - scripts só do site, do jsDelivr (Supabase 2.45.4) e do gstatic (Firebase 10.12.2), mais o fallback de conexão do Firebase;
-  - conexões só com o site, o Supabase, o Firebase e o login do Google;
-  - sem `<object>`;
-  - sem envio de formulários;
-  - o site não pode ser embutido em outros domínios.
-- Todo dado que chega da sala é validado antes de usar, e nomes vão para a tela só como texto.
-- **Limites desta versão:**
-  - Qualquer pessoa que tenha o código entra na sala. O código é sorteado, com cerca de 28 milhões de combinações.
-  - O anfitrião roda a partida, então pode trapacear na própria sala.
+- Tudo o que chega de outros jogadores é validado antes de usar e vai para a tela só como texto (`textContent`).
+- O `api/config.js` só entrega valores no formato esperado. As chaves que ele entrega são públicas por natureza: quem protege os dados são as regras do Firebase e as configurações do Supabase.
+- O `vercel.json` aplica a CSP. Ela limita scripts e conexões ao site, ao Firebase, ao Supabase e às bibliotecas com versão fixa, e impede o site de ser embutido em outros domínios.
+- **Limites atuais:**
   - Moedas e compras ficam no navegador do jogador.
-  - Para ranking ou venda real de moedas, é preciso um servidor que valide as partidas e um banco de dados com as compras.
-- **Vercel Hobby (gratuito)** é só para uso não comercial. Com venda real de moedas, o site precisa do plano Pro.
+  - O anfitrião roda a partida, então pode trapacear na própria sala.
+  - Antes de vender moedas de verdade, saldo e compras precisam ir para o servidor.
+- **Vercel Hobby** é só para uso não comercial. Com venda real de moedas, é preciso o plano Pro.
+
+**Portais (Poki, CrazyGames):** o `dist/` serve de base. Os portais embutem o jogo num iframe, e cada um tem SDK e regras próprios (anúncios, compras, online). A CSP `frame-ancestors 'self'` vale só para o site da Vercel.

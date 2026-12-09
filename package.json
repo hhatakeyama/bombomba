@@ -1,0 +1,20 @@
+{
+  "name": "bombomba",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BomBomBa: arena de bombas em pixel art para até 4 jogadores.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "build:artifact": "node scripts/build-artifact.mjs",
+    "test": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

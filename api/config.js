@@ -1,30 +1,40 @@
-// Entrega ao navegador qual servidor de salas usar e as chaves públicas dele, lidas das
-// variáveis de ambiente da Vercel. Só valores públicos por natureza: nunca coloque aqui a
-// service_role do Supabase nem credenciais de administrador do Firebase.
-//   NET_PROVIDER = firebase (padrão) | supabase: servidor padrão do site. Os dois servidores configurados
-//   aparecem em Opções, onde o jogador escolhe um ou deixa no Automático (o que responder mais rápido).
-//   Firebase: FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_DATABASE_URL, FIREBASE_PROJECT_ID, FIREBASE_APP_ID
-//   Supabase: SUPABASE_URL, SUPABASE_ANON_KEY
-const env = k => String(process.env[k] || '').trim();
-const ok = (v, re) => (re.test(v) ? v : '');
-module.exports = (req, res) => {
-  const provider = env('NET_PROVIDER').toLowerCase() === 'supabase' ? 'supabase' : 'firebase';
-  const cfg = {
+/* Entrega ao navegador o serviço de salas escolhido (NET_PROVIDER) e as chaves PÚBLICAS dele,
+   lidas das variáveis de ambiente da Vercel. Valor fora do formato esperado vai vazio.
+   Nunca coloque aqui a service_role do Supabase nem credenciais de administrador do Firebase. */
+const OK = {
+  apiKey: /^[A-Za-z0-9_-]{20,64}$/,
+  authDomain: /^[a-z0-9.-]{3,253}$/,
+  databaseURL: /^https:\/\/[a-z0-9.-]+\.(firebaseio\.com|firebasedatabase\.app)$/,
+  projectId: /^[a-z0-9-]{3,64}$/,
+  appId: /^[A-Za-z0-9:._-]{5,100}$/,
+  url: /^https:\/\/[a-z0-9-]+\.supabase\.co$/,
+  key: /^[A-Za-z0-9._-]{20,512}$/,
+};
+const pick = (name, re) => {
+  const v = (process.env[name] || '').trim().replace(/\/+$/, '');
+  return re.test(v) ? v : '';
+};
+
+export function buildConfig() {
+  const provider = process.env.NET_PROVIDER === 'supabase' ? 'supabase' : 'firebase';
+  return {
     provider,
     firebase: {
-      apiKey: ok(env('FIREBASE_API_KEY'), /^[A-Za-z0-9_-]{20,80}$/),
-      authDomain: ok(env('FIREBASE_AUTH_DOMAIN'), /^[a-z0-9-]+\.(firebaseapp\.com|web\.app)$/i),
-      databaseURL: ok(env('FIREBASE_DATABASE_URL'), /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)?\.(firebaseio\.com|firebasedatabase\.app)$/i),
-      projectId: ok(env('FIREBASE_PROJECT_ID'), /^[a-z0-9-]{4,40}$/),
-      appId: ok(env('FIREBASE_APP_ID'), /^[0-9]:[0-9]{6,20}:web:[a-f0-9]{6,40}$/i)
+      apiKey: pick('FIREBASE_API_KEY', OK.apiKey),
+      authDomain: pick('FIREBASE_AUTH_DOMAIN', OK.authDomain),
+      databaseURL: pick('FIREBASE_DATABASE_URL', OK.databaseURL),
+      projectId: pick('FIREBASE_PROJECT_ID', OK.projectId),
+      appId: pick('FIREBASE_APP_ID', OK.appId),
     },
     supabase: {
-      url: ok(env('SUPABASE_URL'), /^https:\/\/[a-z0-9-]+\.supabase\.co$/i),
-      key: ok(env('SUPABASE_ANON_KEY'), /^[A-Za-z0-9._-]{20,2000}$/)
-    }
+      url: pick('SUPABASE_URL', OK.url),
+      key: pick('SUPABASE_ANON_KEY', OK.key),
+    },
   };
+}
+
+export default function handler(req, res) {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.status(200).send('window.BOMBOMBA_CONFIG=' + JSON.stringify(cfg) + ';');
-};
+  res.status(200).send(`window.BOMBOMBA_CONFIG=${JSON.stringify(buildConfig())};`);
+}
